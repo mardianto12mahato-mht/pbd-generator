@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generator PBD: RKJM, RKT & Pra-ARKAS (Auto-Save)</title>
+<style>
+  :root {
+    --primary: #1e40af;
+    --primary-hover: #1d4ed8;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #cbd5e1;
+    --success: #15803d;
+    --warning: #b45309;
+    --danger: #b91c1c;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { background: var(--primary); color: #fff; padding: 16px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 1.25rem; }
+  .badge-save { background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, .btn { background: #fff; color: var(--primary); border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover { background: #e2e8f0; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-success:hover { background: #166534; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .container { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card h2 { margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border); padding-bottom: 10px; color: var(--primary); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: #334155; }
+  input[type="text"], input[type="number"], select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tab { background: #e2e8f0; color: var(--text); padding: 10px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  .tab.active { background: var(--primary); color: #fff; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 10px; }
+  th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+  th { background: #f8fafc; font-weight: 600; }
+  .text-center { text-align: center; }
+  .text-right { text-align: right; }
+  .summary-bar { display: flex; flex-wrap: wrap; gap: 16px; background: #f8fafc; padding: 12px 16px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 12px; }
+  .summary-item strong { display: block; font-size: 1.05rem; color: var(--primary); }
+  .upload-box { border: 2px dashed var(--border); padding: 16px; border-radius: 8px; text-align: center; background: #f8fafc; }
+  .note { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Generator PBD: RKJM, RKT & Pra-ARKAS</h1>
+    <span class="badge-save" id="saveStatus">Auto-Save Aktif (Tersimpan di Browser)</span>
+  </div>
+  <div class="toolbar">
+    <button onclick="backupJSON()">Cadangkan Data (.JSON)</button>
+    <button onclick="document.getElementById('restoreInput').click()">Pulihkan Cadangan</button>
+    <input type="file" id="restoreInput" accept=".json" style="display:none" onchange="restoreJSON(event)">
+    <button class="btn-danger" onclick="resetData()">Reset Data</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Section 1: Unggah Berkas & Endpoint Backend -->
+  <div class="card">
+    <h2>1. Unggah Rapor Pendidikan (PDF) / Data Pendukung (Excel/CSV)</h2>
+    <div class="grid-2">
+      <div class="upload-box">
+        <label for="pdfUpload">File Rapor Pendidikan (.PDF)</label>
+        <input type="file" id="pdfUpload" accept=".pdf" onchange="handleFileMeta(event, 'pdfName')">
+        <div class="note" id="pdfNameDisplay">Belum ada file PDF dipilih</div>
+      </div>
+      <div class="upload-box">
+        <label for="excelUpload">File Draf ARKAS / EDS (.XLSX / .CSV)</label>
+        <input type="file" id="excelUpload" accept=".xlsx,.xls,.csv" onchange="handleFileMeta(event, 'excelName')">
+        <div class="note" id="excelNameDisplay">Belum ada file Excel dipilih</div>
+      </div>
+    </div>
+    <div style="margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;">
+      <div style="flex: 1; min-width: 240px;">
+        <label for="apiUrl">URL Backend Render (Opsional untuk Ekstraksi AI Otomatis)</label>
+        <input type="text" id="apiUrl" placeholder="https://nama-service-anda.onrender.com" oninput="saveState()">
+      </div>
+      <button class="btn-primary" onclick="processWithBackend()">Proses Otomatis via Server AI</button>
+    </div>
+    <div class="note" id="processStatus">Catatan: Jika belum menghubungkan server Render, Anda tetap dapat mengisi, menyunting, dan mengunduh RKJM, RKT, serta Pra-ARKAS langsung secara offline di bawah ini.</div>
+  </div>
+
+  <!-- Section 2: Identitas Sekolah & Kop Surat -->
+  <div class="card">
+    <h2>2. Identitas Sekolah & Kop Dokumen</h2>
+    <div class="grid-2">
+      <div><label>Dinas Pendidikan Kab/Kota</label><input type="text" id="dinas" oninput="saveState()"></div>
+      <div><label>Nama Sekolah</label><input type="text" id="namaSekolah" oninput="saveState()"></div>
+      <div><label>NPSN</label><input type="text" id="npsn" oninput="saveState()"></div>
+      <div><label>Tahun Anggaran RKT / ARKAS</label><input type="text" id="tahunAnggaran" oninput="saveState()"></div>
+      <div><label>Nama Kepala Sekolah</label><input type="text" id="kepsek" oninput="saveState()"></div>
+      <div><label>NIP Kepala Sekolah</label><input type="text" id="nipKepsek" oninput="saveState()"></div>
+      <div><label>Nama Ketua Komite</label><input type="text" id="komite" oninput="saveState()"></div>
+      <div><label>Pagu Dana BOSP Setahun (Rp)</label><input type="number" id="paguBos" oninput="saveState(); renderArkas()"></div>
+    </div>
+  </div>
+
+  <!-- Tabs Navigasi Dokumen -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('rkjm', this)">3. Matriks RKJM (4 Tahun)</div>
+    <div class="tab" onclick="switchTab('rkt', this)">4. Rencana Kerja Tahunan (RKT)</div>
+    <div class="tab" onclick="switchTab('arkas', this)">5. Kertas Kerja Pra-ARKAS</div>
+    <div class="tab" onclick="switchTab('export', this)">6. Unduh Hasil Dokumen</div>
+  </div>
+
+  <!-- Tab 1: RKJM -->
+  <div id="tab-rkjm" class="tab-content card active">
+    <h2>Matriks Program RKJM (4 Tahun)</h2>
+    <button class="btn-primary" onclick="addRkjmRow()">+ Tambah Program RKJM</button>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Standar / Indikator Rapor</th>
+            <th>Program Strategis (4 Tahun)</th>
+            <th class="text-center">Th 1</th>
+            <th class="text-center">Th 2</th>
+            <th class="text-center">Th 3</th>
+            <th class="text-center">Th 4</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="rkjmBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 2: RKT -->
+  <div id="tab-rkt" class="tab-content card">
+    <h2>Rencana Kerja Tahunan (RKT - Perencanaan Berbasis Data)</h2>
+    <button class="btn-primary" onclick="addRktRow()">+ Tambah Kegiatan RKT</button>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Identifikasi (Masalah Rapor)</th>
+            <th>Refleksi (Akar Masalah)</th>
+            <th>Benahi (Kegiatan RKT)</th>
+            <th>Penanggung Jawab</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="rktBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 3: Pra-ARKAS -->
+  <div id="tab-arkas" class="tab-content card">
+    <h2>Rincian Belanja Pra-ARKAS</h2>
+    <div class="summary-bar">
+      <div class="summary-item"><span>Total Pagu BOSP</span><strong id="dispPagu">Rp 0</strong></div>
+      <div class="summary-item"><span>Total Teranggarkan</span><strong id="dispTotal">Rp 0</strong></div>
+      <div class="summary-item"><span>Sisa Anggaran</span><strong id="dispSisa">Rp 0</strong></div>
+    </div>
+    <button class="btn-primary" onclick="addArkasRow()">+ Tambah Baris Belanja</button>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Kode Kegiatan</th>
+            <th>Nama Kegiatan ARKAS</th>
+            <th>Uraian Belanja</th>
+            <th>Vol</th>
+            <th>Satuan</th>
+            <th>Harga Satuan (Rp)</th>
+            <th>Jumlah (Rp)</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="arkasBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 4: Export -->
+  <div id="tab-export" class="tab-content card">
+    <h2>Unduh Dokumen Siap Cetak & Input ARKAS</h2>
+    <p>Seluruh data yang telah Anda susun dapat langsung diunduh dalam format dokumen Word (<code>.doc</code>) dan Excel/CSV (<code>.csv</code>) tanpa perlu koneksi internet.</p>
+    <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:14px;">
+      <button class="btn-success" onclick="exportWord('RKJM')">Unduh Dokumen RKJM (.doc)</button>
+      <button class="btn-success" onclick="exportWord('RKT')">Unduh Dokumen RKT (.doc)</button>
+      <button class="btn-primary" onclick="exportArkasCSV()">Unduh Kertas Kerja Pra-ARKAS (.csv)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'pbd_rkjm_rkt_arkas_v1';
+
+const defaultState = {
+  apiUrl: '',
+  pdfName: '',
+  excelName: '',
+  dinas: 'DINAS PENDIDIKAN DAN KEBUDAYAAN',
+  namaSekolah: 'SD NEGERI CONTOH 01',
+  npsn: '10400001',
+  tahunAnggaran: '2026',
+  kepsek: 'Drs. Ahmad Hidayat, M.Pd',
+  nipKepsek: '19750412 200003 1 004',
+  komite: 'H. Sulaiman',
+  paguBos: 120000000,
+  rkjm: [
+    { standar: 'A.1 Kemampuan Literasi', program: 'Penguatan Budaya Baca dan Peningkatan Koleksi Buku Non-Teks', y1: true, y2: true, y3: true, y4: true },
+    { standar: 'A.2 Kemampuan Numerasi', program: 'Pelatihan Pembelajaran Numerasi Berbasis Kontekstual', y1: true, y2: true, y3: false, y4: false }
+  ],
+  rkt: [
+    { masalah: 'Capaian literasi peserta didik masih pada kategori sedang', akar: 'Kurangnya bahan bacaan fiksi dan non-fiksi yang menarik di pojok baca', benahi: 'Pengadaan buku pengayaan perpustakaan dan pelaksanaan program 15 menit membaca', pj: 'Koordinator Perpustakaan' },
+    { masalah: 'Kemampuan numerasi pada domain aljabar dan geometri perlu ditingkatkan', akar: 'Guru belum optimal menggunakan alat peraga matematika konkret', benahi: 'In House Training (IHT) pembelajaran numerasi dan pengadaan alat peraga matematika', pj: 'Wakil Kepala Kurikulum' }
+  ],
+  arkas: [
+    { kode: '05.02.10', kegiatan: 'Pengadaan Buku Perpustakaan/Bacaan', uraian: 'Buku Pengayaan Literasi Fiksi & Non-Fiksi', vol: 150, satuan: 'Eksemplar', harga: 65000 },
+    { kode: '04.06.05', kegiatan: 'Peningkatan Kompetensi Guru', uraian: 'Konsumsi Kegiatan IHT Numerasi Guru (20 Org x 2 Hari)', vol: 40, satuan: 'Kotak', harga: 35000 },
+    { kode: '05.08.01', kegiatan: 'Pengadaan Alat Peraga Praktik Sekolah', uraian: 'Kit Alat Peraga Matematika SD', vol: 4, satuan: 'Set', harga: 1250000 }
+  ]
+};
+
+let appState = JSON.parse(localStorage.getItem(STORAGE_KEY)) || structuredClone(defaultState);
+
+function init() {
+  document.getElementById('apiUrl').value = appState.apiUrl || '';
+  document.getElementById('dinas').value = appState.dinas || '';
+  document.getElementById('namaSekolah').value = appState.namaSekolah || '';
+  document.getElementById('npsn').value = appState.npsn || '';
+  document.getElementById('tahunAnggaran').value = appState.tahunAnggaran || '';
+  document.getElementById('kepsek').value = appState.kepsek || '';
+  document.getElementById('nipKepsek').value = appState.nipKepsek || '';
+  document.getElementById('komite').value = appState.komite || '';
+  document.getElementById('paguBos').value = appState.paguBos || 0;
+  if (appState.pdfName) document.getElementById('pdfNameDisplay').textContent = 'Terakhir dipilih: ' + appState.pdfName;
+  if (appState.excelName) document.getElementById('excelNameDisplay').textContent = 'Terakhir dipilih: ' + appState.excelName;
+  renderRkjm();
+  renderRkt();
+  renderArkas();
+}
+
+function saveState() {
+  appState.apiUrl = document.getElementById('apiUrl').value;
+  appState.dinas = document.getElementById('dinas').value;
+  appState.namaSekolah = document.getElementById('namaSekolah').value;
+  appState.npsn = document.getElementById('npsn').value;
+  appState.tahunAnggaran = document.getElementById('tahunAnggaran').value;
+  appState.kepsek = document.getElementById('kepsek').value;
+  appState.nipKepsek = document.getElementById('nipKepsek').value;
+  appState.komite = document.getElementById('komite').value;
+  appState.paguBos = Number(document.getElementById('paguBos').value) || 0;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  const badge = document.getElementById('saveStatus');
+  badge.textContent = 'Tersimpan otomatis (' + new Date().toLocaleTimeString('id-ID') + ')';
+}
+
+function handleFileMeta(e, key) {
+  const file = e.target.files[0];
+  if (!file) return;
+  appState[key] = file.name;
+  document.getElementById(key + 'Display').textContent = 'File siap: ' + file.name;
+  saveState();
+}
+
+function switchTab(id, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+}
+
+function renderRkjm() {
+  const tbody = document.getElementById('rkjmBody');
+  tbody.innerHTML = '';
+  appState.rkjm.forEach((row, i) => {
+    tbody.innerHTML += `<tr>
+      <td><input type="text" value="${row.standar}" oninput="appState.rkjm[${i}].standar=this.value;saveState()"></td>
+      <td><input type="text" value="${row.program}" oninput="appState.rkjm[${i}].program=this.value;saveState()"></td>
+      <td class="text-center"><input type="checkbox" ${row.y1?'checked':''} onchange="appState.rkjm[${i}].y1=this.checked;saveState()"></td>
+      <td class="text-center"><input type="checkbox" ${row.y2?'checked':''} onchange="appState.rkjm[${i}].y2=this.checked;saveState()"></td>
+      <td class="text-center"><input type="checkbox" ${row.y3?'checked':''} onchange="appState.rkjm[${i}].y3=this.checked;saveState()"></td>
+      <td class="text-center"><input type="checkbox" ${row.y4?'checked':''} onchange="appState.rkjm[${i}].y4=this.checked;saveState()"></td>
+      <td><button class="btn-danger" onclick="appState.rkjm.splice(${i},1);saveState();renderRkjm()">Hapus</button></td>
+    </tr>`;
+  });
+}
+
+function addRkjmRow() {
+  appState.rkjm.push({ standar: '', program: '', y1: true, y2: false, y3: false, y4: false });
+  saveState(); renderRkjm();
+}
+
+function renderRkt() {
+  const tbody = document.getElementById('rktBody');
+  tbody.innerHTML = '';
+  appState.rkt.forEach((row, i) => {
+    tbody.innerHTML += `<tr>
+      <td><input type="text" value="${row.masalah}" oninput="appState.rkt[${i}].masalah=this.value;saveState()"></td>
+      <td><input type="text" value="${row.akar}" oninput="appState.rkt[${i}].akar=this.value;saveState()"></td>
+      <td><input type="text" value="${row.benahi}" oninput="appState.rkt[${i}].benahi=this.value;saveState()"></td>
+      <td><input type="text" value="${row.pj}" oninput="appState.rkt[${i}].pj=this.value;saveState()"></td>
+      <td><button class="btn-danger" onclick="appState.rkt.splice(${i},1);saveState();renderRkt()">Hapus</button></td>
+    </tr>`;
+  });
+}
+
+function addRktRow() {
+  appState.rkt.push({ masalah: '', akar: '', benahi: '', pj: '' });
+  saveState(); renderRkt();
+}
+
+function formatRupiah(num) {
+  return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+}
+
+function renderArkas() {
+  const tbody = document.getElementById('arkasBody');
+  tbody.innerHTML = '';
+  let total = 0;
+  appState.arkas.forEach((row, i) => {
+    const subtotal = (Number(row.vol) || 0) * (Number(row.harga) || 0);
+    total += subtotal;
+    tbody.innerHTML += `<tr>
+      <td><input type="text" style="width:95px" value="${row.kode}" oninput="appState.arkas[${i}].kode=this.value;saveState()"></td>
+      <td><input type="text" value="${row.kegiatan}" oninput="appState.arkas[${i}].kegiatan=this.value;saveState()"></td>
+      <td><input type="text" value="${row.uraian}" oninput="appState.arkas[${i}].uraian=this.value;saveState()"></td>
+      <td><input type="number" style="width:70px" value="${row.vol}" oninput="appState.arkas[${i}].vol=Number(this.value);saveState();renderArkas()"></td>
+      <td><input type="text" style="width:85px" value="${row.satuan}" oninput="appState.arkas[${i}].satuan=this.value;saveState()"></td>
+      <td><input type="number" style="width:110px" value="${row.harga}" oninput="appState.arkas[${i}].harga=Number(this.value);saveState();renderArkas()"></td>
+      <td class="text-right"><strong>${formatRupiah(subtotal)}</strong></td>
+      <td><button class="btn-danger" onclick="appState.arkas.splice(${i},1);saveState();renderArkas()">Hapus</button></td>
+    </tr>`;
+  });
+  const pagu = Number(appState.paguBos) || 0;
+  const sisa = pagu - total;
+  document.getElementById('dispPagu').textContent = formatRupiah(pagu);
+  document.getElementById('dispTotal').textContent = formatRupiah(total);
+  const sisaEl = document.getElementById('dispSisa');
+  sisaEl.textContent = formatRupiah(sisa);
+  sisaEl.style.color = sisa < 0 ? '#b91c1c' : '#15803d';
+}
+
+function addArkasRow() {
+  appState.arkas.push({ kode: '02.02.01', kegiatan: '', uraian: '', vol: 1, satuan: 'Paket', harga: 0 });
+  saveState(); renderArkas();
+}
+
+function backupJSON() {
+  const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Cadangan_PBD_${appState.namaSekolah.replace(/\s+/g,'_')}.json`;
+  a.click();
+}
+
+function restoreJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      appState = { ...structuredClone(defaultState), ...parsed };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      init();
+      alert('Data cadangan berhasil dipulihkan!');
+    } catch (err) {
+      alert('Format file JSON tidak valid.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function resetData() {
+  if (confirm('Apakah Anda yakin ingin mengembalikan seluruh data ke pengaturan awal?')) {
+    appState = structuredClone(defaultState);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    init();
+  }
+}
+
+async function processWithBackend() {
+  const url = document.getElementById('apiUrl').value.trim().replace(/\/$/, '');
+  const pdfFile = document.getElementById('pdfUpload').files[0];
+  const excelFile = document.getElementById('excelUpload').files[0];
+  const statusEl = document.getElementById('processStatus');
+
+  if (!url) {
+    alert('Masukkan URL Backend Render Anda terlebih dahulu (contoh: https://api-pbd.onrender.com).');
+    return;
+  }
+  if (!pdfFile) {
+    alert('Pilih file PDF Rapor Pendidikan terlebih dahulu.');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('pdf_file', pdfFile);
+  if (excelFile) formData.append('excel_file', excelFile);
+
+  statusEl.textContent = 'Sedang mengirim file ke server Render & menganalisis Rapor Pendidikan (mohon tunggu 30-60 detik jika server baru bangun)...';
+  try {
+    const res = await fetch(`${url}/analyze-json`, { method: 'POST', body: formData });
+    if (!res.ok) throw new Error('Gagal memproses di server: ' + res.status);
+    const data = await res.json();
+    if (data.rkjm) appState.rkjm = data.rkjm;
+    if (data.rkt) appState.rkt = data.rkt;
+    if (data.pra_arkas) appState.arkas = data.pra_arkas;
+    saveState();
+    renderRkjm(); renderRkt(); renderArkas();
+    statusEl.textContent = 'Berhasil! Data RKJM, RKT, dan Pra-ARKAS telah diperbarui dari hasil analisis AI.';
+  } catch (err) {
+    statusEl.textContent = 'Terjadi kesalahan koneksi: ' + err.message;
+  }
+}
+
+function exportWord(jenis) {
+  let tableHtml = '';
+  if (jenis === 'RKJM') {
+    tableHtml = `<table border="1" cellspacing="0" cellpadding="6" width="100%">
+      <tr style="background:#e2e8f0"><th>Standar / Indikator</th><th>Program Strategis</th><th>Th 1</th><th>Th 2</th><th>Th 3</th><th>Th 4</th></tr>
+      ${appState.rkjm.map(r => `<tr><td>${r.standar}</td><td>${r.program}</td><td align="center">${r.y1?'V':'-'}</td><td align="center">${r.y2?'V':'-'}</td><td align="center">${r.y3?'V':'-'}</td><td align="center">${r.y4?'V':'-'}</td></tr>`).join('')}
+    </table>`;
+  } else {
+    tableHtml = `<table border="1" cellspacing="0" cellpadding="6" width="100%">
+      <tr style="background:#e2e8f0"><th>Identifikasi Masalah</th><th>Refleksi Akar Masalah</th><th>Benahi (Kegiatan RKT)</th><th>Penanggung Jawab</th></tr>
+      ${appState.rkt.map(r => `<tr><td>${r.masalah}</td><td>${r.akar}</td><td>${r.benahi}</td><td>${r.pj}</td></tr>`).join('')}
+    </table>`;
+  }
+
+  const docHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+  <head><meta charset='utf-8'><title>${jenis}</title></head>
+  <body style="font-family:Arial,sans-serif;font-size:11pt;">
+    <div style="text-align:center;border-bottom:3px double #000;padding-bottom:8px;margin-bottom:16px;">
+      <h3 style="margin:0;">${appState.dinas}</h3>
+      <h2 style="margin:4px 0;">${appState.namaSekolah}</h2>
+      <p style="margin:0;font-size:10pt;">NPSN: ${appState.npsn} | Tahun Anggaran: ${appState.tahunAnggaran}</p>
+    </div>
+    <h3 style="text-align:center;">DOKUMEN ${jenis === 'RKJM' ? 'RENCANA KERJA JANGKA MENENGAH (RKJM)' : 'RENCANA KERJA TAHUNAN (RKT)'}</h3>
+    ${tableHtml}
+    <br><br>
+    <table width="100%" border="0">
+      <tr>
+        <td width="50%" align="center">Mengetahui,<br>Ketua Komite Sekolah<br><br><br><br><b>${appState.komite}</b></td>
+        <td width="50%" align="center">Kepala Sekolah,<br><br><br><br><br><b>${appState.kepsek}</b><br>NIP. ${appState.nipKepsek}</td>
+      </tr>
+    </table>
+  </body></html>`;
+
+  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Dokumen_${jenis}_${appState.namaSekolah.replace(/\s+/g,'_')}.doc`;
+  a.click();
+}
+
+function exportArkasCSV() {
+  const headers = ['Kode Kegiatan', 'Nama Kegiatan', 'Uraian Belanja', 'Volume', 'Satuan', 'Harga Satuan', 'Total'];
+  const rows = appState.arkas.map(r => [
+    `"${r.kode}"`, `"${r.kegiatan}"`, `"${r.uraian}"`, r.vol, `"${r.satuan}"`, r.harga, r.vol * r.harga
+  ]);
+  const csv = [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Pra_ARKAS_${appState.namaSekolah.replace(/\s+/g,'_')}.csv`;
+  a.click();
+}
+
+init();
+</script>
+</body>
+</html>
